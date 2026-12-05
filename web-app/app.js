@@ -3,6 +3,8 @@
   let port = null;
   let reader = null;
   let writer = null;
+  let readableStreamClosed = null;
+  let writableStreamClosed = null;
   let keepReading = false;
   let lineBuffer = '';
   let rawLogText = '';
@@ -71,11 +73,11 @@
       updateConnectionUI(true);
 
       const textEncoder = new TextEncoderStream();
-      textEncoder.readable.pipeTo(port.writable).catch(() => {});
+      writableStreamClosed = textEncoder.readable.pipeTo(port.writable);
       writer = textEncoder.writable.getWriter();
 
       const textDecoder = new TextDecoderStream();
-      port.readable.pipeTo(textDecoder.writable).catch(() => {});
+      readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
       reader = textDecoder.readable.getReader();
 
       appendConsole('\n[UI] Connected to serial port at 115200 baud.\n');
@@ -104,11 +106,15 @@
 
   async function disconnectSerial() {
     keepReading = false;
-    try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch {}
-    try { if (writer) { await writer.close(); writer.releaseLock(); } } catch {}
+    try { if (reader) { await reader.cancel(); } } catch {}
+    try { if (readableStreamClosed) { await readableStreamClosed.catch(() => {}); } } catch {}
+    try { if (writer) { await writer.close(); } } catch {}
+    try { if (writableStreamClosed) { await writableStreamClosed.catch(() => {}); } } catch {}
     try { if (port) await port.close(); } catch {}
     reader = null;
     writer = null;
+    readableStreamClosed = null;
+    writableStreamClosed = null;
     port = null;
     state.busConnected = false;
     state.waitingForBus = false;
