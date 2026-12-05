@@ -26,11 +26,13 @@
     <div class="toolbar">
       <button id="btnConnect" class="btn-primary">Connect USB (115200)</button>
       <button id="btnDisconnect" class="btn-danger hidden">Disconnect</button>
+      <button id="btnFullCapture" class="btn-primary" disabled title="Runs Read All + ECU Info + All 12-ECU Fault Code Scan, then saves to reports/">Full Capture &amp; Save</button>
       <button id="btnReadAll" class="btn-cyan" disabled>Read All</button>
       <button id="btnScanDTC" class="btn-warn" disabled>Scan Fault Codes</button>
+      <button id="btnSaveReport" class="btn-cyan" title="Save all current data &amp; raw log directly into the project's reports/ folder">Save Report</button>
       <button id="btnPasteLog">Paste Log</button>
       <button id="btnDemo">Demo Data</button>
-      <button id="btnExport">Export</button>
+      <button id="btnExport" title="Download JSON snapshot to browser Downloads">Download JSON</button>
     </div>
   </header>
 
@@ -237,6 +239,7 @@
   </main>
 
   <div id="cellTooltip" class="cell-tooltip hidden"></div>
+  <div id="toast" class="toast hidden"></div>
 
   <!-- Paste Log Modal -->
   <div id="pasteModal" class="modal-backdrop hidden">

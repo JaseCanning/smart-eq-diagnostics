@@ -142,7 +142,7 @@
     $('btnConnect').classList.toggle('hidden', isConnected);
     $('btnDisconnect').classList.toggle('hidden', !isConnected);
     const controls = [
-      'btnReadAll', 'btnScanDTC', 'btnBmsOnly', 'btnQuickStatus',
+      'btnFullCapture', 'btnReadAll', 'btnScanDTC', 'btnBmsOnly', 'btnQuickStatus',
       'btnDtcCore', 'btnDtcExtended', 'btnDtcCustom', 'btnObcOnly',
       'btnTcuOnly', 'btnInfoCmd', 'consoleInput', 'btnSendCmd',
     ];
@@ -664,15 +664,145 @@
     $('pasteModal').classList.add('hidden');
   });
 
-  // Export JSON snapshot
-  $('btnExport').addEventListener('click', () => {
+  // Export JSON snapshot (browser download)
+  function buildSummaryText() {
+    const { header, ev, bms, obc, tcu, config, dtcs } = state;
+    const lines = [
+      '=========================================================',
+      'SMART EQ / ED4 DIAGNOSTIC REPORT',
+      `Captured: ${new Date().toISOString()}`,
+      `Firmware: ${state.firmwareVersion || 'unknown'}`,
+      '=========================================================',
+      '',
+      '[VEHICLE & EV STATUS]',
+      `Odometer      : ${fmt(header.odoKm, 'km')}`,
+      `Ambient Temp  : ${fmt(header.ambientTempC, 'C', 1)}`,
+      `SOC (BMS/Dash): ${fmt(ev.socBms, '%', 1)} / ${fmt(ev.socDash, '%', 1)}`,
+      `Real SOC      : min ${fmt(ev.realSocMin, '%', 1)} / mean ${fmt(ev.realSocMean, '%', 1)} / max ${fmt(ev.realSocMax, '%', 1)}`,
+      `Energy / Range: ${fmt(ev.energyKwh, 'kWh', 2)} / ${fmt(ev.rangeKm, 'km')}${ev.eco ? ' (ECO)' : ''}`,
+      `HV Bus        : ${fmt(ev.hvVolts, 'V', 1)}, ${fmt(ev.hvAmps, 'A', 2)}, ${fmt(ev.hvPowerKw, 'kW', 2)}`,
+      `12V LV / DCDC : ${fmt(ev.lvVolts, 'V', 1)}, ${fmt(ev.lvDcdcAmps, 'A', 1)}, ${fmt(ev.lvDcdcWatts, 'W', 0)}, Load ${fmt(ev.lvDcdcLoadPct, '%', 0)}`,
+      `Key / EV Mode : ${ev.keyState || '-'} / ${ev.evMode || '-'}`,
+      `Power Limits  : Max ${fmt(ev.powerMaxKw, 'kW', 1)}, Regen ${fmt(ev.powerGenKw, 'kW', 1)}, Charge ${fmt(ev.powerChargeKw, 'kW', 1)}`,
+      '',
+      '[BMS & BATTERY HEALTH]',
+      `SOH           : ${fmt(bms.sohPct, '%', 1)} (${bms.sohFlag || '-'})`,
+      `Prod Date     : ${bms.prodDate || '-'} | Cooling: ${bms.coolingType || '-'} | Heater: ${bms.heaterType || '-'}`,
+      `Capacity (Ah) : Measured ${fmt(bms.capMeasuredAh, 'Ah', 3)}, SOH ${fmt(bms.capSohAh, 'Ah', 3)}, Est ${fmt(bms.capEstimateAh, 'Ah', 3)}, Lim ${fmt(bms.capLimitAh, 'Ah', 3)}`,
+      `Meas Quality  : ${bms.capCombinedQuality ?? '-'} of ${bms.capMeasQuality ?? '-'} (${bms.lastMeasDays ?? '-'} days ago)`,
+      `Cell Voltages : mean ${fmt(bms.cellStats.cvMean ?? bms.cvMeanMv, 'mV')}, min ${fmt(bms.cellStats.cvMin ?? bms.cvMinMv, 'mV')} (#${bms.cellStats.cvMinCell ?? '-'}), max ${fmt(bms.cellStats.cvMax ?? bms.cvMaxMv, 'mV')} (#${bms.cellStats.cvMaxCell ?? '-'}), dV ${fmt(bms.cellStats.cvDelta ?? bms.cvDeltaMv, 'mV')}`,
+      `Internal Res. : In ${fmt(bms.riInMohm, 'mOhm')} / Out ${fmt(bms.riOutMohm, 'mOhm')}`,
+      `Balancing     : 0x${bms.balancingHex || '-'} (XOR 0x${bms.balancingXor || '-'})`,
+      `HV Contactor  : ${bms.hvContactor || '-'} | Cycles Left: ${bms.cyclesLeft ?? '-'} / ${bms.cyclesMax ?? '-'}`,
+      `DC Isolation  : >${fmt(bms.dcIsolationKohm, 'kOhm')} | MF: ${bms.dcFaultBits ?? '-'}`,
+      `Pack Temps    : mean ${fmt(bms.tempMeanC, 'C')}, min ${fmt(bms.tempMinC, 'C')}, max ${fmt(bms.tempMaxC, 'C')}`,
+      `Cells Logged  : ${bms.cells.filter(Boolean).length} / 96`,
+      '',
+      '[FAULT CODES (DTCs)]',
+    ];
+
+    const ecuEntries = Object.entries(dtcs.ecus);
+    if (ecuEntries.length === 0) {
+      lines.push('No DTC scan performed yet.');
+    } else {
+      for (const [pair, entry] of ecuEntries) {
+        if (entry.status === 'FAULTS') {
+          lines.push(`${entry.name} (${pair}): ${entry.codes.length} FAULT(S)`);
+          for (const c of entry.codes) {
+            const flags = c.statusInfo.flags.map((f) => f.label).join(', ');
+            lines.push(`  - ${c.fullCode} [0x${c.statusByte}: ${flags}] ${c.title}${c.ftbDesc ? ' — ' + c.ftbDesc : ''}`);
+          }
+        } else {
+          lines.push(`${entry.name} (${pair}): ${entry.status}${entry.nrc ? ' 0x' + entry.nrc : ''}`);
+        }
+      }
+    }
+
+    lines.push(
+      '',
+      '[OBC & TCU]',
+      `OBC State     : ${obc.chargerState || '-'} | Max ${fmt(obc.chargerMaxAmps, 'A')} | EVSE ${fmt(obc.evseAmps, 'A')} (Pilot ${obc.pilotState || '-'})`,
+      `OBC AC / DC   : L1 ${fmt(obc.acL1Volts, 'V', 1)} ${fmt(obc.acL1Amps, 'A', 1)} | DC HV ${fmt(obc.dcHvVolts, 'V', 1)} ${fmt(obc.dcHvAmps, 'A', 2)} | LV ${fmt(obc.dcLvVolts, 'V', 1)}`,
+      `TCU           : ${tcu.state || '-'} | ${tcu.netType || '-'} (${tcu.network || '-'}) | RSSI ${fmt(tcu.rssiDbm, 'dBm')} | UTC ${tcu.dateTimeUtc || '-'}`,
+      `ECU Revisions : ${JSON.stringify(config.ecuRevisions)}`,
+      '',
+      '=========================================================',
+      'RAW SERIAL LOG',
+      '=========================================================',
+      rawLogText || '(empty)'
+    );
+    return lines.join('\n');
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isError = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = `toast${isError ? ' error' : ''}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 6000);
+  }
+
+  function downloadJsonSnapshot() {
     const payload = { exportedAt: new Date().toISOString(), state, rawLog: rawLogText };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `smart-eq-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    a.download = `smart-eq-report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+  }
+
+  async function saveReportToProject() {
+    const jsonData = { exportedAt: new Date().toISOString(), state, rawLog: rawLogText };
+    const summaryText = buildSummaryText();
+    try {
+      const res = await fetch('/api/save-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonData, summaryText }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed');
+      showToast(`Saved to reports/${data.jsonFile} & ${data.txtFile}`);
+      return data;
+    } catch (err) {
+      showToast(`Local server save unavailable (${err.message}) — downloading JSON instead.`, true);
+      downloadJsonSnapshot();
+      return null;
+    }
+  }
+
+  $('btnSaveReport').addEventListener('click', saveReportToProject);
+  $('btnExport').addEventListener('click', downloadJsonSnapshot);
+
+  $('btnFullCapture').addEventListener('click', async () => {
+    const btn = $('btnFullCapture');
+    btn.disabled = true;
+    const origLabel = btn.textContent;
+    try {
+      btn.textContent = '1/3 Reading BMS/OBC/TCU...';
+      await ensureMainMenu();
+      await sendCommand('all', 25000);
+
+      btn.textContent = '2/3 Reading ECU Info...';
+      await sendCommand('set ecu_list on', 1500);
+      await sendCommand('info', 8000);
+
+      btn.textContent = '3/3 Scanning 12 ECUs for DTCs...';
+      document.querySelector('[data-tab="dtcs"]').click();
+      await sendCommand('dtc', 10000);
+      const extended = window.SMART_DTC_DB.ECUS.filter((e) => !e.core);
+      for (const ecu of extended) {
+        await sendCommand(`dtc ${ecu.rq} ${ecu.resp}`, 2500);
+      }
+
+      btn.textContent = 'Saving Report...';
+      await saveReportToProject();
+    } finally {
+      btn.textContent = origLabel;
+      btn.disabled = !port;
+    }
   });
 
   // Demo Data button (realistic Smart EQ 453 full readout + DTCs)
