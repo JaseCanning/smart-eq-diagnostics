@@ -130,6 +130,9 @@
         <div id="cellChartContainer" class="cell-chart-wrap">
           <div class="empty-state">No 96-cell dataset loaded yet. Connect to the car and click <strong>Read All</strong>, or click <strong>Demo Data</strong> to preview.</div>
         </div>
+        <div class="kpi-sub" style="margin-top:6px; color:var(--text-muted);">
+          Legend: <span style="color:#f43f5e;">■</span> Lowest cell in pack (visual marker, not necessarily faulty) · <span style="color:#10b981;">■</span> Highest cell · <span style="color:#06b6d4;">■</span> Normal · <code>---</code> Pack mean (Y-axis is zoomed to highlight small differences)
+        </div>
       </div>
 
       <div class="card">
@@ -154,6 +157,7 @@
           <div class="toolbar">
             <button id="btnDtcCore" class="btn-warn btn-sm" disabled>Scan 6 Core EV ECUs</button>
             <button id="btnDtcExtended" class="btn-cyan btn-sm" disabled>Scan All 12 Smart 453 ECUs</button>
+            <button id="btnDtcClearAll" class="btn-danger btn-sm" disabled title="Clear DTCs via UDS 0x14 (car unplugged, parked, ignition ON)">Clear Fault Codes</button>
           </div>
         </div>
 

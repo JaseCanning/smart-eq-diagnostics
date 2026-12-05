@@ -104,12 +104,13 @@ window.SMART_DTC_DB = (() => {
     // HV Battery & BMS
     'P0A00': 'Motor Electronics Coolant Temperature Sensor Circuit',
     'P0A09': 'DC/DC Converter Status Circuit Low',
-    'P0A0A': 'High Voltage System Interlock Circuit',
+    'P0A0A': 'High Voltage System Interlock Circuit (HVIL)',
     'P0A0B': 'High Voltage System Interlock Circuit Performance',
     'P0A0D': 'High Voltage System Interlock Circuit High',
     'P0A0E': 'High Voltage System Interlock Circuit Intermittent',
     'P0A0F': 'EV Powertrain Failed to Ready',
     'P0A1F': 'Battery Energy Control Module (BMS)',
+    'P0A63': 'HV Battery / Drive Motor Inverter Protection Timeout',
     'P0A7F': 'Hybrid / EV Battery Pack Deterioration',
     'P0A80': 'Replace Hybrid / EV Battery Pack',
     'P0A8D': '12V Power Supply System Voltage Low',
@@ -119,14 +120,32 @@ window.SMART_DTC_DB = (() => {
     'P0AA1': 'HV Battery Positive Contactor Circuit Stuck Closed',
     'P0AA4': 'HV Battery Negative Contactor Circuit Stuck Closed',
     'P0AA6': 'Hybrid / EV Battery Voltage System Isolation Fault',
+    'P0AA7': 'HV Battery Voltage Isolation Sensor Circuit',
+    'P0ABB': 'HV Battery Pack Voltage Sense Circuit',
     'P0AC0': 'HV Battery Current Sensor Circuit',
     'P0AFA': 'HV Battery System Voltage Low',
     'P0AFB': 'HV Battery System Voltage High',
     'P0B0D': 'Auxiliary Transmission / Cooling Pump',
+    'P0B15': 'HV Battery Voltage Sensor Correlation / Plausibility',
     'P0B24': 'HV Battery Voltage Unstable',
+    'P0B44': 'HV Battery Cell Voltage Sense Communication',
     'P0C73': 'Motor Electronics Coolant Pump Control Performance',
     'P0D58': 'Battery Charger Input Voltage Too Low / High',
     'P0D67': 'Battery Charger AC Input Current Sensor',
+    'P0E2D': 'Internal BMS HV Battery Monitor Performance',
+    // Smart EQ / Renault 22kW OBC & EVC mapped codes
+    'P030C': 'OBC (22kW Chameleon) Internal / Charging Protection Timeout',
+    'P0621': 'OBC (22kW Chameleon) Control / Pilot / Excitation Signal Low',
+    'P0420': 'EVC High-Voltage / Charging System Fault (Renault/Smart)',
+    'P0432': 'EVC Interlock / Charging Control Fault (Renault/Smart)',
+    'P0465': 'EVC Cooling / Auxiliary Pump or Purge Fault',
+    'P0641': 'EVC Sensor Reference Voltage A Circuit Low',
+    'P0651': 'EVC Sensor Reference Voltage B Circuit Low',
+    'B13F0': 'TCU 12V Power Supply Voltage Low',
+    'B2E00': 'TCU Cellular / eCall Modem Status',
+    'B2E01': 'TCU Telematics / SIM Configuration Status',
+    'U3001': 'Control Module Improper Shutdown / Wakeup Fault',
+    'U3003': '12V Battery Voltage Out of Range (Low / High)',
     'P1A10': 'HV Battery Management / Cell Voltage Fault',
     'P1A12': 'HV Battery Isolation / Crash Signal',
     'P1A14': 'HV Battery Contactor Pre-charge Failure',
@@ -213,7 +232,12 @@ window.SMART_DTC_DB = (() => {
 
     const severity = (val & 0x01) || (val & 0x80) ? 'active'
       : (val & 0x08) ? 'confirmed'
-      : (val & 0x04) ? 'pending' : 'stored';
+      : (val & 0x04) ? 'pending'
+      : (val & 0x20) ? 'stored' : 'untested';
+    if (severity === 'untested') {
+      flags.length = 0;
+      flags.push({ label: 'Untested Slot (Not a Fault)', cls: 'muted' });
+    }
     return { raw: hex.toUpperCase(), val, flags, severity };
   }
 

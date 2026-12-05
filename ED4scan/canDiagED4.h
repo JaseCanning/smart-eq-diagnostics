@@ -174,6 +174,7 @@ public:
     int8_t getBattCoolingType(boolean debug_verbose);
     int8_t getBattHeaterType(boolean debug_verbose);
     void printECU_DTCs(uint16_t _rqID, uint16_t _respID);
+    void clearECU_DTCs(uint16_t _rqID, uint16_t _respID);
 };
 
 #endif // of #ifndef CANDIAG_H

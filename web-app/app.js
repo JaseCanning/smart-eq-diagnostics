@@ -143,7 +143,7 @@
     $('btnDisconnect').classList.toggle('hidden', !isConnected);
     const controls = [
       'btnFullCapture', 'btnReadAll', 'btnScanDTC', 'btnBmsOnly', 'btnQuickStatus',
-      'btnDtcCore', 'btnDtcExtended', 'btnDtcCustom', 'btnObcOnly',
+      'btnDtcCore', 'btnDtcExtended', 'btnDtcClearAll', 'btnDtcCustom', 'btnObcOnly',
       'btnTcuOnly', 'btnInfoCmd', 'consoleInput', 'btnSendCmd',
     ];
     controls.forEach((id) => { $(id).disabled = !isConnected; });
@@ -446,13 +446,14 @@
       let pillHtml = '<span class="pill muted">Not scanned</span>';
 
       if (res) {
-        if (res.status === 'OK') {
+        const realCodes = (res.codes || []).filter((c) => c.statusInfo.severity !== 'untested');
+        if (res.status === 'OK' || (res.status === 'FAULTS' && realCodes.length === 0)) {
           cardCls += ' ok';
           pillHtml = '<span class="pill ok">No Faults</span>';
         } else if (res.status === 'FAULTS') {
           cardCls += ' faults';
-          pillHtml = `<span class="pill active">${res.codes.length} Fault${res.codes.length > 1 ? 's' : ''}</span>`;
-          for (const c of res.codes) {
+          pillHtml = `<span class="pill active">${realCodes.length} Fault${realCodes.length > 1 ? 's' : ''}</span>`;
+          for (const c of realCodes) {
             allFaults.push({ ecu, pair, ...c });
           }
         } else if (res.status === 'NO_RESP') {
@@ -589,6 +590,39 @@
     const extended = window.SMART_DTC_DB.ECUS.filter((e) => !e.core);
     for (const ecu of extended) {
       await sendCommand(`dtc ${ecu.rq} ${ecu.resp}`, 2500);
+    }
+  });
+
+  $('btnDtcClearAll').addEventListener('click', async () => {
+    const ok = confirm(
+      'Clear fault codes (DTCs) across Smart EQ ECUs?\n\n' +
+      'Make sure:\n' +
+      '• Charging cable is UNPLUGGED\n' +
+      '• Car is PARKED with Ignition ON (not driving)\n' +
+      '• You have already clicked "Save Report" if you want a record of current codes\n\n' +
+      'Any genuine active faults will automatically return on re-check. Proceed?'
+    );
+    if (!ok) return;
+    const btn = $('btnDtcClearAll');
+    btn.disabled = true;
+    const orig = btn.textContent;
+    try {
+      btn.textContent = 'Clearing ECUs...';
+      await ensureMainMenu();
+      await sendCommand('clr all -yes', 10000);
+      const extended = window.SMART_DTC_DB.ECUS.filter((e) => !e.core);
+      for (const ecu of extended) {
+        await sendCommand(`clr ${ecu.rq} ${ecu.resp} -yes`, 2500);
+      }
+      btn.textContent = 'Re-scanning DTCs...';
+      await sendCommand('dtc', 10000);
+      for (const ecu of extended) {
+        await sendCommand(`dtc ${ecu.rq} ${ecu.resp}`, 2500);
+      }
+      showToast('DTCs cleared & re-scanned! Click "Save Report" to capture the post-clear state.');
+    } finally {
+      btn.textContent = orig;
+      btn.disabled = !port;
     }
   });
 

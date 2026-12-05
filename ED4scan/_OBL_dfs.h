@@ -26,7 +26,7 @@
 
 //Definitions for OBL
 #define TEMP_OFFSET 50
-boolean const FASTCHG = false; //!< Set to true if you have the 22kW fast charger 
+boolean const FASTCHG = true;  //!< Set to true for 22kW fast charger (Chameleon / JB2)
                                //!< to compile for this variant
                                
 const char PROGMEM ID_7KW[] = {'2','2','3','9'};

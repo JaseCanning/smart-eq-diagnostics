@@ -28,9 +28,9 @@
 void setupMenu() {
   cmdInit();
 
-  if (HELP) {  
-    cmdAdd("?", help);
-  } 
+#ifdef HELP
+  cmdAdd("?", help);
+#endif
   cmdAdd("..", main_menu);
   cmdAdd("#", show_splash);
   cmdAdd("t", get_temperatures);
@@ -43,6 +43,7 @@ void setupMenu() {
   cmdAdd("info", show_info);
   cmdAdd("set", set_cmd);
   cmdAdd("dtc", get_dtcs);
+  cmdAdd("clr", clear_dtcs);
 }
 
 //--------------------------------------------------------------------------------
@@ -371,7 +372,7 @@ void set_cmd(uint8_t arg_cnt, char **args) {
       myDevice.ecu_list = 0;
       cmdOK = 1;
     }
-  } else if (arg_cnt > 3) {
+  } else if (!FASTCHG && arg_cnt > 3) {
     //** >>> FOR TEST PURPOSE ONLY! DO NOT USE WHILE CHARGING! DO NOT USE ON US and UK cars, as they already work with 32A max<<< **
     //** >>> with entering [set ac_max 20 -yes] you ACCEPT ALL CONSEQUENCES AND THE USAGE IS SOLEY AT YOUR OWN RISK! <<< **
     //** >>> LOSS OF WARRANTY, DAMAGE(s), VIOLATION OF REGULATIVE RULES, NO LIABILITY FOR THIS SOFTWARE - SEE LICENSE STATEMENT! <<< **
@@ -418,24 +419,45 @@ void main_menu (uint8_t arg_cnt, char **args) {
 //! \brief   Callback to scan ECUs for fault codes (DTCs)
 //! \brief   Usage: "dtc" (core ECUs) or "dtc <rqHex> <respHex>" (custom ECU)
 //--------------------------------------------------------------------------------
+static const uint16_t coreEcuIds[6][2] PROGMEM = {
+  {rqID_BMS,     respID_BMS},
+  {rqID_EVC,     respID_EVC},
+  {rqID_OBL,     respID_OBL},
+  {rqID_CHGCTRL, respID_CHGCTRL},
+  {rqID_DASH,    respID_DASH},
+  {rqID_TCU,     respID_TCU}
+};
+
 void get_dtcs(uint8_t arg_cnt, char **args) {
   if (arg_cnt >= 3) {
     DiagCAN.printECU_DTCs((uint16_t)cmdStr2Num(args[1], 16), (uint16_t)cmdStr2Num(args[2], 16));
     return;
   }
-  static const uint16_t ecuIds[6][2] PROGMEM = {
-    {rqID_BMS,     respID_BMS},
-    {rqID_EVC,     respID_EVC},
-    {rqID_OBL,     respID_OBL},
-    {rqID_CHGCTRL, respID_CHGCTRL},
-    {rqID_DASH,    respID_DASH},
-    {rqID_TCU,     respID_TCU}
-  };
   PrintSPACER(F("DTC Scan"));
   for (byte i = 0; i < 6; i++) {
-    DiagCAN.printECU_DTCs(pgm_read_word(&ecuIds[i][0]), pgm_read_word(&ecuIds[i][1]));
+    DiagCAN.printECU_DTCs(pgm_read_word(&coreEcuIds[i][0]), pgm_read_word(&coreEcuIds[i][1]));
   }
   PrintSPACER();
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Callback to clear fault codes (requires -yes confirmation)
+//! \brief   Usage: "clr all -yes" or "clr <rqHex> <respHex> -yes"
+//--------------------------------------------------------------------------------
+void clear_dtcs(uint8_t arg_cnt, char **args) {
+  if (arg_cnt >= 4 && strcmp(args[3], "-yes") == 0) {
+    DiagCAN.clearECU_DTCs((uint16_t)cmdStr2Num(args[1], 16), (uint16_t)cmdStr2Num(args[2], 16));
+    return;
+  }
+  if (arg_cnt >= 3 && strcmp(args[1], "all") == 0 && strcmp(args[2], "-yes") == 0) {
+    PrintSPACER(F("DTC Clear"));
+    for (byte i = 0; i < 6; i++) {
+      DiagCAN.clearECU_DTCs(pgm_read_word(&coreEcuIds[i][0]), pgm_read_word(&coreEcuIds[i][1]));
+    }
+    PrintSPACER();
+    return;
+  }
+  Serial.println(F("Use: clr all -yes | clr <rq> <resp> -yes"));
 }
 
 //--------------------------------------------------------------------------------

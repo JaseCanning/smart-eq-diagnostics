@@ -2338,7 +2338,9 @@ int16_t canDiag::_queryISOTP(const byte* frame8, byte* outNrc) {
 //--------------------------------------------------------------------------------
 void canDiag::printECU_DTCs(uint16_t _rqID, uint16_t _respID) {
   byte nrc = 0;
-  byte rq[8] = {0x03, 0x19, 0x02, 0xFF, 0, 0, 0, 0};
+  // Mask 0xAF: Active, ThisCycle, Pending, Confirmed, FailedSinceClear, MIL
+  // (excludes 0x10/0x40 untested self-test slots that fill the 30-DTC buffer)
+  byte rq[8] = {0x03, 0x19, 0x02, 0xAF, 0, 0, 0, 0};
 
   this->setCAN_ID(_rqID, _respID);
   Serial.print(_rqID, HEX);
@@ -2405,6 +2407,44 @@ void canDiag::printECU_DTCs(uint16_t _rqID, uint16_t _respID) {
     Serial.print(' ');
   }
   Serial.println();
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Clear DTCs on a single ECU via UDS 0x14 FF FF FF (KWP 0x14 FF 00 fallback)
+//--------------------------------------------------------------------------------
+void canDiag::clearECU_DTCs(uint16_t _rqID, uint16_t _respID) {
+  byte nrc = 0;
+  byte rq[8] = {0x04, 0x14, 0xFF, 0xFF, 0xFF, 0, 0, 0};
+
+  this->setCAN_ID(_rqID, _respID);
+  Serial.print(_rqID, HEX);
+  Serial.print('/');
+  Serial.print(_respID, HEX);
+  Serial.print(F(": "));
+
+  int16_t rLen = this->_queryISOTP(rq, &nrc);
+  if (rLen == -2 && nrc == 0x7F) {
+    byte rqS[8] = {0x02, 0x10, 0x03, 0, 0, 0, 0, 0};
+    this->_queryISOTP(rqS, &nrc);
+    rLen = this->_queryISOTP(rq, &nrc);
+  }
+  if (rLen == -2 && (nrc == 0x12 || nrc == 0x13 || nrc == 0x31)) {
+    rq[0] = 0x03; rq[1] = 0x14; rq[2] = 0xFF; rq[3] = 0x00; rq[4] = 0x00;
+    rLen = this->_queryISOTP(rq, &nrc);
+  }
+  myCAN_Timeout->Reset(5000);
+
+  if (rLen >= 1 && data[0] == 0x54) {
+    Serial.println(F("CLEARED"));
+  } else if (rLen == -1) {
+    Serial.println(F("NO RESP"));
+  } else if (rLen == -2) {
+    Serial.print(F("NRC "));
+    _printHex2(nrc);
+    Serial.println();
+  } else {
+    Serial.println(F("ERR"));
+  }
 }
 
 

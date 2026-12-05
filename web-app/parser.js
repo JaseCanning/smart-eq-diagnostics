@@ -502,7 +502,7 @@ window.ED4Parser = (() => {
         scannedAt: new Date().toISOString(),
       };
 
-      if (/^NONE$/i.test(body)) {
+      if (/^NONE$/i.test(body) || /^CLEARED$/i.test(body)) {
         entry.status = 'OK';
       } else if (/^NO RESP$/i.test(body)) {
         entry.status = 'NO_RESP';
