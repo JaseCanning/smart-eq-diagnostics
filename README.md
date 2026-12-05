@@ -1,0 +1,60 @@
+# Smart EQ / ED4 Battery Diagnostics (`ED4scan` v0.5.5)
+
+Local backup of the firmware, required Arduino libraries, and quick-reference instructions for connecting to and reading diagnostics from a 2017+ smart electric drive / EQ (ED4).
+
+## What's in This Folder
+
+- [`ED4scan/`](ED4scan/) — `ED4scan` v0.5.5 Arduino sketch (matches the firmware installed on the device)
+- [`libraries/`](libraries/) — All 4 required Arduino libraries (`AvgNew`, `CmdArduino`, `MCP_CAN_lib_15`, `Timeout`)
+
+## Hardware & Firmware Details
+
+- **Board:** Arduino Uno (CH340 USB-to-Serial — `USB-SERIAL CH340`, detected on `COM9`)
+- **Shield / Cable:** CAN-Bus shield + OBD2 16-pin to DB9 cable
+- **Installed Firmware:** `ED4scan` v0.5.5 (`ED4 Smart CAN -- EV Diagnostics`)
+- **22 kW Charger Setting:** `FASTCHG` is currently `false` in [`ED4scan/_OBL_dfs.h`](ED4scan/_OBL_dfs.h) (set to `true` if your smart has the 22 kW fast charger and you re-upload)
+
+## Quick Start: Reading Data from the Car
+
+1. Plug the Arduino into your PC via USB.
+2. Open **Arduino IDE**.
+3. Select the board and port from the top toolbar dropdown:
+   - **Board:** `Arduino Uno`
+   - **Port:** `COM9` *(or whichever `USB-SERIAL CH340` COM port Windows assigns)*
+   - *(If `COM9` or boards don't appear, close all Arduino IDE windows and reopen it with the device plugged in.)*
+4. Open **Serial Monitor** (**Tools → Serial Monitor** or `Ctrl+Shift+M`) and set:
+   - **Line ending:** `New Line`
+   - **Baud rate:** `115200 baud`
+5. Plug the OBD2 cable into the car's OBD2 port (driver's side footwell, beneath the steering wheel).
+   - If the output stays on `Connect to OBD port - Waiting for CAN-Bus` printing dots (`...`), press any button on the car key to wake the CAN bus.
+6. Type a command in the Serial Monitor message box and press **Enter**.
+
+> **Note:** Do **not** click the Upload arrow (`→`) while a blank sketch is open, or it will overwrite `ED4scan` on the Arduino.
+
+## Common Serial Monitor Commands
+
+| Command | Description |
+| :--- | :--- |
+| `all` | Print full diagnostic summary (capacity/SoH, cell voltages, temps, etc.) |
+| `?` | Show help / available commands |
+| `v` | Cell voltages |
+| `t` | Battery temperatures |
+| `bms` | Enter BMS submenu |
+| `tcu` | Enter TCU submenu |
+| `obc` | Enter onboard charger submenu |
+| `info` | Show tool / system info |
+| `log` | Toggle logging |
+| `..` | Return to main menu |
+
+## Restoring or Re-uploading the Code
+
+If you ever need to set this up again on another PC or re-flash the Arduino:
+
+1. Copy [`ED4scan/`](ED4scan/) into `Documents\Arduino\ED4scan`.
+2. Copy the folders inside [`libraries/`](libraries/) into `Documents\Arduino\libraries\`.
+3. In Arduino IDE, make sure **Arduino AVR Boards** is installed (Boards Manager), open **File → Sketchbook → ED4scan**, select **Arduino Uno** and your CH340 COM port, and click **Upload**.
+
+## Reference Links
+
+- [smart EMOTION Wiki — Read the remaining capacity of your smart electric drive yourself](https://www.smart-emotion.de/wiki/entry/67-read-the-remaining-capacity-of-your-smart-electric-drive-yourself/#module12)
+- [MyLab-odyssey / ED4scan (GitHub)](https://github.com/MyLab-odyssey/ED4scan)
