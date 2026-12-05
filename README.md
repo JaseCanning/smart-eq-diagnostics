@@ -1,73 +1,75 @@
-# Smart EQ / ED4 Battery & Fault Diagnostics (`ED4scan` v0.5.5-dtc + Web Dashboard)
+# Smart EQ / ED4 (453) Battery & Fault Diagnostics (`ED4scan` v0.5.5-dtc2 + Web Dashboard)
 
-Local firmware, required Arduino libraries, DTC fault-code scanner, and a browser-based Web Serial dashboard for reading everything from a 2017+ smart electric drive / EQ (ED4 / 453).
+An adapted version of MyLab-odyssey's `ED4scan` Arduino firmware plus a local browser-based **Web Serial Dashboard** for 2017+ smart electric drive / EQ (453) vehicles.
 
-## What's in This Folder
+## Features
 
-- [`ED4scan/`](ED4scan/) — `ED4scan` v0.5.5-dtc Arduino sketch (all original features + read-only UDS/KWP `dtc` fault-code scanner; fits Arduino Uno at 32,112 / 32,256 bytes Flash)
+- **Full Battery & Vehicle Telemetry (`ED4scan`):** State of Health (SOH %), measured & estimated capacity (Ah), all **96 individual cell voltages & capacities**, 27-sensor battery module thermal heatmap, HV contactor cycles remaining, DC isolation resistance, 12V/DC-DC readings, On-Board Charger (OBC), and TCU status.
+- **ECU Fault Code (DTC) Scanner:** Read-only UDS (`0x19`, mask `0xAF`) + KWP2000 (`0x18`) scanner across up to **12 Smart 453 ECUs** (BMS, EVC, OBC, OBC-CTRL, Instrument Cluster, TCU, ABS/ESP, EPS, HVAC, BCM/UCH, Radar, Airbag) with decoded SAE J2012 / Renault-Smart descriptions, Failure Type Bytes (FTB), and Active / Confirmed / Pending / MIL status badges.
+- **Safety-Gated DTC Clearing:** Standard UDS `0x14` clear command (`clr`) with confirmation prompt and automatic post-clear re-scan.
+- **Browser Dashboard (`web-app/`):** Connects directly over USB via Chrome/Edge **Web Serial API** (`115200` baud) — no cloud service or paid scanner required. Includes **Full Capture & Save** (saves `.json` + `.txt` reports into local `reports/`, which is git-ignored), **Paste Log** import, and **Demo Data**.
+
+## What's in This Repository
+
+- [`ED4scan/`](ED4scan/) — `ED4scan` v0.5.5-dtc2 Arduino Uno sketch (fits ATmega328P at 32,204 / 32,256 bytes Flash)
 - [`libraries/`](libraries/) — All 4 required Arduino libraries (`AvgNew`, `CmdArduino`, `MCP_CAN_lib_15`, `Timeout`)
-- [`web-app/`](web-app/) — Browser-based diagnostic dashboard (Web Serial API at 115200 baud, 96-cell interactive chart, 3-module thermal heatmap, OBC/TCU panels, and decoded Fault Code scanner)
-- [`start-dashboard.bat`](start-dashboard.bat) — One-click launcher that starts the local dashboard at `http://localhost:3453` and opens your browser
+- [`web-app/`](web-app/) — Local Web Serial diagnostic dashboard (`server.js`, `index.html`, `app.js`, `parser.js`, `dtc-db.js`, `styles.css`)
+- [`start-dashboard.bat`](start-dashboard.bat) — One-click Windows launcher (`http://localhost:3453`)
+- [`backups/`](backups/) — Untouched original `ED4scan` v0.5.5 source backup
 
-## Hardware & Firmware Details
+## Required Hardware & Software
 
-- **Board:** Arduino Uno (CH340 USB-to-Serial — `USB-SERIAL CH340`, detected on `COM9`)
-- **Shield / Cable:** CAN-Bus shield + OBD2 16-pin to DB9 cable
-- **Installed Firmware:** `ED4scan` v0.5.5 (`ED4 Smart CAN -- EV Diagnostics`)
-- **22 kW Charger Setting:** `FASTCHG` is currently `false` in [`ED4scan/_OBL_dfs.h`](ED4scan/_OBL_dfs.h) (set to `true` if your smart has the 22 kW fast charger and you re-upload)
+- **Hardware:** Standard smart EMOTION DIY tool — Arduino Uno + MCP2515 CAN-Bus shield (16 MHz) + OBD2 16-pin to DB9 cable ([hardware guide](https://www.smart-emotion.de/wiki/entry/67-read-the-remaining-capacity-of-your-smart-electric-drive-yourself/#module12))
+- **Software:** [Arduino IDE](https://www.arduino.cc/en/software), [Node.js](https://nodejs.org/), and **Google Chrome** or **Microsoft Edge** (for Web Serial API)
 
-## Quick Start: Reading Data from the Car
+## Setup & Flashing the Arduino Uno
 
-1. Plug the Arduino into your PC via USB.
-2. Open **Arduino IDE**.
-3. Select the board and port from the top toolbar dropdown:
-   - **Board:** `Arduino Uno`
-   - **Port:** `COM9` *(or whichever `USB-SERIAL CH340` COM port Windows assigns)*
-   - *(If `COM9` or boards don't appear, close all Arduino IDE windows and reopen it with the device plugged in.)*
-4. Open **Serial Monitor** (**Tools → Serial Monitor** or `Ctrl+Shift+M`) and set:
-   - **Line ending:** `New Line`
-   - **Baud rate:** `115200 baud`
-5. Plug the OBD2 cable into the car's OBD2 port (driver's side footwell, beneath the steering wheel).
-   - If the output stays on `Connect to OBD port - Waiting for CAN-Bus` printing dots (`...`), press any button on the car key to wake the CAN bus.
-6. Type a command in the Serial Monitor message box and press **Enter**.
+1. Download or clone this repository.
+2. Copy the 4 folders inside [`libraries/`](libraries/) into your Arduino libraries directory (e.g. `Documents\Arduino\libraries\`).
+3. Open [`ED4scan/ED4scan.ino`](ED4scan/ED4scan.ino) in Arduino IDE.
+4. **Check your charger type in [`ED4scan/_OBL_dfs.h`](ED4scan/_OBL_dfs.h):**
+   - `boolean const FASTCHG = true;` — for the **22 kW** Chamäleon fast charger *(current default)*
+   - `boolean const FASTCHG = false;` — for the standard **4.6 / 7.2 kW** charger
+5. Select **Board → Arduino Uno** and your USB COM port, then click **Upload**.
+6. Close the Arduino IDE Serial Monitor (only one application can hold the COM port at a time).
 
-> **Note:** Do **not** click the Upload arrow (`→`) while a blank sketch is open, or it will overwrite `ED4scan` on the Arduino.
+## Using the Web Dashboard
 
-## Using the Web Dashboard UI
-
-1. Close the Arduino IDE Serial Monitor (only one app can hold `COM9` at a time).
-2. Double-click [`start-dashboard.bat`](start-dashboard.bat) (or run `node web-app/server.js --open`).
-3. In **Google Chrome** or **Microsoft Edge**, open `http://localhost:3453`.
-4. Click **Connect USB (115200)** and select **`USB-SERIAL CH340 (COM9)`**.
+1. On Windows, double-click [`start-dashboard.bat`](start-dashboard.bat) — or on any OS run:
+   ```bash
+   node web-app/server.js --open
+   ```
+2. Open `http://localhost:3453` in **Chrome** or **Microsoft Edge**.
+3. Plug the Arduino into your laptop via USB and the OBD2 cable into the car's OBD2 port (driver's side footwell, beneath the steering wheel).
+4. Click **Connect USB (115200)** and pick your Arduino's COM port.
+   - If the status shows **Waiting for CAN-Bus**, press a button on your smart key fob or switch ignition ON to wake the CAN bus.
+5. Click **Full Capture & Save** to read BMS / 96 cells / thermals / OBC / TCU, ECU hardware/software versions, and scan all 12 ECUs for fault codes — the complete report is saved automatically into `reports/`.
    - You can also click **Demo Data** or **Paste Log** to explore the dashboard offline.
 
-## Common Serial Monitor Commands
+## Clearing Fault Codes (Safety Notes)
+
+- Only clear fault codes with the **charging cable unplugged**, car **parked**, and **ignition ON** (never while charging or driving).
+- Always run **Full Capture & Save** first so you keep a record of pre-clear fault codes.
+- Clearing DTCs via UDS `0x14` is standard read/reset diagnostic behavior and **cannot bypass genuine hardware faults** — if a real hardware issue is still present, the ECU will re-detect and log it again.
+- Remember to unplug the OBD2 adapter when finished so it does not keep ECUs awake or drain the 12V battery.
+
+## Serial Console Commands (`115200` baud, CR line ending)
 
 | Command | Description |
 | :--- | :--- |
-| `all` | Print full diagnostic summary (capacity/SoH, 96 cell voltages, temps, OBC, TCU) |
-| `dtc` | Scan all 6 core EV ECUs (BMS, EVC, OBC, OBC-CTRL, DASH, TCU) for fault codes (read-only) |
-| `dtc <rq> <resp>` | Scan any custom ECU by hex CAN IDs, e.g. `dtc 740 760` (ABS/ESP) or `dtc 744 764` (HVAC) |
+| `all` | Print full diagnostic summary (BMS, 96 cells, temps, OBC, TCU) |
+| `dtc` | Scan all 6 core EV ECUs (BMS, EVC, OBC, OBC-CTRL, DASH, TCU) for active/confirmed/stored faults |
+| `dtc <rq> <resp>` | Scan any custom ECU by 3-digit hex CAN IDs (e.g. `dtc 740 760` for ABS/ESP, `dtc 744 764` for HVAC) |
+| `clr all -yes` | Clear DTCs on all 6 core EV ECUs via UDS `0x14` |
+| `clr <rq> <resp> -yes` | Clear DTCs on a specific ECU via UDS `0x14` |
 | `#` | Quick EV status splash screen |
-| `?` | Show help / available commands |
-| `v` | Cell voltages (inside `bms` submenu) |
-| `t` | Battery temperatures (inside `bms` submenu) |
-| `bms` | Enter BMS submenu (`bms all`, `bms soh`, `bms t`, `bms v`) |
-| `tcu` | Enter TCU submenu |
-| `obc` | Enter onboard charger submenu |
-| `info` | Show tool / system info |
-| `log` | Toggle logging |
+| `bms all` / `obc all` / `tcu all` | Read a single subsystem |
+| `info` | Show tool config & ECU revisions (enable with `set ecu_list on`) |
+| `log on [sec]` / `log off` | Periodic CSV telemetry logging |
 | `..` | Return to main menu |
 
-## Restoring or Re-uploading the Code
+## Credits & Disclaimer
 
-If you ever need to set this up again on another PC or re-flash the Arduino:
-
-1. Copy [`ED4scan/`](ED4scan/) into `Documents\Arduino\ED4scan`.
-2. Copy the folders inside [`libraries/`](libraries/) into `Documents\Arduino\libraries\`.
-3. In Arduino IDE, make sure **Arduino AVR Boards** is installed (Boards Manager), open **File → Sketchbook → ED4scan**, select **Arduino Uno** and your CH340 COM port, and click **Upload**.
-
-## Reference Links
-
-- [smart EMOTION Wiki — Read the remaining capacity of your smart electric drive yourself](https://www.smart-emotion.de/wiki/entry/67-read-the-remaining-capacity-of-your-smart-electric-drive-yourself/#module12)
-- [MyLab-odyssey / ED4scan (GitHub)](https://github.com/MyLab-odyssey/ED4scan)
+- Original `ED4scan` firmware by **[MyLab-odyssey](https://github.com/MyLab-odyssey/ED4scan)** (MIT License).
+- DIY hardware & documentation by **[smart EMOTION](https://www.smart-emotion.de/wiki/entry/67-read-the-remaining-capacity-of-your-smart-electric-drive-yourself/)**.
+- **Disclaimer:** Provided as-is for educational and personal diagnostic use. Use at your own risk.
