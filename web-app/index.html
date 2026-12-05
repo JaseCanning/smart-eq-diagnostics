@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart EQ / ED4 Diagnostics Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">EQ</div>
+      <div>
+        <h1>Smart EQ / ED4 Diagnostics</h1>
+        <div class="brand-sub">
+          <span id="connPill" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="connText">Disconnected</span>
+          </span>
+          <span id="fwBadge" class="status-pill hidden">FW —</span>
+          <span id="lastUpdateText">No data yet</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="btnConnect" class="btn-primary">Connect USB (115200)</button>
+      <button id="btnDisconnect" class="btn-danger hidden">Disconnect</button>
+      <button id="btnReadAll" class="btn-cyan" disabled>Read All</button>
+      <button id="btnScanDTC" class="btn-warn" disabled>Scan Fault Codes</button>
+      <button id="btnPasteLog">Paste Log</button>
+      <button id="btnDemo">Demo Data</button>
+      <button id="btnExport">Export</button>
+    </div>
+  </header>
+
+  <div id="serialUnsupported" class="notice-bar warn hidden">
+    <span><strong>Web Serial API not available in this browser.</strong> Open <code>http://localhost:3453</code> in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> to connect directly over USB — or use <strong>Paste Log</strong> / <strong>Demo Data</strong> right now.</span>
+  </div>
+
+  <div id="waitingBusBar" class="notice-bar info hidden">
+    <span><strong>Arduino connected — waiting for car CAN-Bus.</strong> Plug the OBD2 cable into the driver's footwell port and press any button on your smart key fob to wake the bus.</span>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="overview">Overview &amp; BMS</button>
+    <button class="tab" data-tab="cells">96 Cells &amp; Thermals <span id="badgeCells" class="tab-badge">0</span></button>
+    <button class="tab" data-tab="dtcs">Fault Codes (DTC) <span id="badgeDTC" class="tab-badge">—</span></button>
+    <button class="tab" data-tab="obc">Charger (OBC) &amp; TCU</button>
+    <button class="tab" data-tab="console">Serial Console</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: OVERVIEW & BMS -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label"><span>Battery Health (SOH)</span><span id="sohFlagPill" class="pill muted">—</span></div>
+          <div id="kpiSoh" class="kpi-value text-emerald">—</div>
+          <div class="progress-track"><div id="barSoh" class="progress-fill" style="width:0%"></div></div>
+          <div id="kpiSohSub" class="kpi-sub">Measured: — Ah | Est: — Ah</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span>State of Charge</span><span id="ecoPill" class="pill muted hidden">ECO</span></div>
+          <div id="kpiSoc" class="kpi-value text-cyan">—</div>
+          <div class="progress-track"><div id="barSoc" class="progress-fill" style="width:0%"></div></div>
+          <div id="kpiSocSub" class="kpi-sub">Real SOC: — | Energy: — kWh</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span>Estimated Range</span><span id="evModePill" class="pill muted">—</span></div>
+          <div id="kpiRange" class="kpi-value">—</div>
+          <div id="kpiRangeSub" class="kpi-sub">Odometer: — km | Amb: — °C</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span>HV Battery Bus</span><span id="contactorPill" class="pill muted">—</span></div>
+          <div id="kpiHv" class="kpi-value">—</div>
+          <div id="kpiHvSub" class="kpi-sub">Current: — A | Power: — kW</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span>Cell Spread (ΔV)</span><span id="cvMeanBadge" class="pill muted">—</span></div>
+          <div id="kpiDv" class="kpi-value">—</div>
+          <div id="kpiDvSub" class="kpi-sub">Min: — mV | Max: — mV</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span>12V System &amp; DC/DC</span><span id="keyPill" class="pill muted">—</span></div>
+          <div id="kpiLv" class="kpi-value">—</div>
+          <div id="kpiLvSub" class="kpi-sub">DC/DC: — A | — W | Load —%</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">BMS Health, Capacity &amp; Contactor</span>
+            <button id="btnBmsOnly" class="btn-sm" disabled>Refresh BMS</button>
+          </div>
+          <div id="bmsKvGrid" class="kv-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Power Limits, Isolation &amp; Pack Specs</span>
+            <button id="btnQuickStatus" class="btn-sm" disabled>Quick Status (#)</button>
+          </div>
+          <div id="limitsKvGrid" class="kv-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 96 CELLS & THERMALS -->
+    <section id="tab-cells" class="tab-panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <div>
+            <span class="card-title">Individual 96-Cell Pack Profile</span>
+            <div id="cellStatsLine" class="kpi-sub" style="margin-top:4px;">Run "Read All" or "BMS All" (with CV output ON) to populate all 96 cells.</div>
+          </div>
+          <div class="segmented">
+            <button id="modeVoltage" class="active">Voltage (mV)</button>
+            <button id="modeCapacity">Capacity (Ah)</button>
+          </div>
+        </div>
+        <div id="cellChartContainer" class="cell-chart-wrap">
+          <div class="empty-state">No 96-cell dataset loaded yet. Connect to the car and click <strong>Read All</strong>, or click <strong>Demo Data</strong> to preview.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Battery Module Temperatures (27 Sensors)</span>
+          <span id="tempSummary" class="kpi-sub" style="margin:0;">Mean: — °C | Min: — °C | Max: — °C</span>
+        </div>
+        <div id="thermalContainer" class="thermal-modules">
+          <div class="empty-state">No temperature sensor data yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FAULT CODES (DTC) -->
+    <section id="tab-dtcs" class="tab-panel">
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="dtc-toolbar">
+          <div>
+            <span class="card-title">ECU Fault Code Scanner (Read-Only UDS 0x19 / KWP 0x18)</span>
+            <div id="dtcScanMeta" class="kpi-sub" style="margin-top:3px;">Requires firmware v0.5.5-dtc on the Arduino Uno.</div>
+          </div>
+          <div class="toolbar">
+            <button id="btnDtcCore" class="btn-warn btn-sm" disabled>Scan 6 Core EV ECUs</button>
+            <button id="btnDtcExtended" class="btn-cyan btn-sm" disabled>Scan All 12 Smart 453 ECUs</button>
+          </div>
+        </div>
+
+        <div class="custom-ecu-form" style="margin-bottom: 14px;">
+          <span style="font-size:12px; color:var(--text-dim);">Custom ECU CAN IDs (hex):</span>
+          <input id="customRq" type="text" placeholder="Req e.g. 740" style="width:115px;" maxlength="3" />
+          <input id="customResp" type="text" placeholder="Resp e.g. 760" style="width:115px;" maxlength="3" />
+          <button id="btnDtcCustom" class="btn-sm" disabled>Query ECU</button>
+        </div>
+
+        <div id="ecuGrid" class="ecu-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Detected Fault Codes</span>
+          <span id="dtcCountLabel" class="kpi-sub" style="margin:0;">0 faults</span>
+        </div>
+        <div id="dtcList" class="dtc-list">
+          <div class="empty-state">Run a DTC scan to inspect fault codes across your smart's ECUs.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CHARGER (OBC) & TCU -->
+    <section id="tab-obc" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">On-Board Charger (OBC) Status &amp; Temps</span>
+            <button id="btnObcOnly" class="btn-sm" disabled>Refresh OBC</button>
+          </div>
+          <div id="obcKvGrid" class="kv-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Telematics Unit (TCU) &amp; Device Config</span>
+            <div style="display:flex; gap:6px;">
+              <button id="btnTcuOnly" class="btn-sm" disabled>Refresh TCU</button>
+              <button id="btnInfoCmd" class="btn-sm" disabled>Device Info</button>
+            </div>
+          </div>
+          <div id="tcuKvGrid" class="kv-grid" style="margin-bottom:14px;"></div>
+          <div class="card-title" style="margin-bottom:8px;">ECU Hardware / Software Revisions</div>
+          <div id="ecuRevGrid" class="kv-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SERIAL CONSOLE -->
+    <section id="tab-console" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Raw Serial Terminal (115200 baud, CR line ending)</span>
+          <div style="display:flex; gap:6px;">
+            <button id="btnCopyRaw" class="btn-sm">Copy Log</button>
+            <button id="btnClearConsole" class="btn-sm">Clear</button>
+          </div>
+        </div>
+
+        <div class="quick-cmds">
+          <button class="btn-sm quick-cmd" data-cmd="#" disabled># (Status)</button>
+          <button class="btn-sm quick-cmd" data-cmd="all" disabled>all</button>
+          <button class="btn-sm quick-cmd" data-cmd="dtc" disabled>dtc</button>
+          <button class="btn-sm quick-cmd" data-cmd="bms all" disabled>bms all</button>
+          <button class="btn-sm quick-cmd" data-cmd="bms soh" disabled>bms soh</button>
+          <button class="btn-sm quick-cmd" data-cmd="obc all" disabled>obc all</button>
+          <button class="btn-sm quick-cmd" data-cmd="tcu all" disabled>tcu all</button>
+          <button class="btn-sm quick-cmd" data-cmd="info" disabled>info</button>
+          <button class="btn-sm quick-cmd" data-cmd="?" disabled>? (Help)</button>
+          <button class="btn-sm quick-cmd" data-cmd=".." disabled>.. (Main)</button>
+        </div>
+
+        <div id="consoleOutput" class="console-box"></div>
+
+        <div class="console-input-row">
+          <input id="consoleInput" type="text" placeholder="Type ED4scan command (e.g. all, dtc, bms t, info)..." disabled />
+          <button id="btnSendCmd" class="btn-primary" disabled>Send</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="cellTooltip" class="cell-tooltip hidden"></div>
+
+  <!-- Paste Log Modal -->
+  <div id="pasteModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Import / Paste ED4scan Serial Log</h3>
+      <p>Paste any output copied from the Arduino IDE Serial Monitor (from <code>all</code>, <code>bms all</code>, <code>obc all</code>, <code>tcu all</code>, or <code>dtc</code>) to visualize it immediately.</p>
+      <textarea id="pasteTextarea" placeholder="Paste serial output here..."></textarea>
+      <div class="modal-actions">
+        <button id="btnPasteCancel">Cancel</button>
+        <button id="btnPasteParse" class="btn-primary">Parse &amp; Visualize</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="dtc-db.js"></script>
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

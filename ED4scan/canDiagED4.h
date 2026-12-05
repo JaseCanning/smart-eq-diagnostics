@@ -38,7 +38,7 @@
 #define PRINT_CSV Serial.print(CSV); Serial.print(' ')
 #endif
 
-#define VERBOSE_ENABLE 1         //!< Local verbose mode enable to allow output of CAN messages
+#define VERBOSE_ENABLE 0         //!< Local verbose mode disabled to free Flash for DTC reading
 #define CAP_MODE 2               //!< Select used default capacity readout method: 1 = dSOC, 2 = by impedance meas.
 
 #define CS      10               //!< chip select pin of MCP2515 CAN-Controller
@@ -85,7 +85,14 @@ private:
     uint16_t Request_Diagnostics(byte* _rqQuery);
     uint16_t Get_RequestResponse();
     boolean Read_FC_Response(int16_t items);
+#if VERBOSE_ENABLE
     void PrintReadBuffer(uint16_t lines);
+#else
+    inline void PrintReadBuffer(uint16_t) {}
+#endif
+    int16_t _queryISOTP(const byte* frame8, byte* outNrc);
+    void _printHex2(byte val);
+    void _printDTCprefix(byte b0, byte b1);
 
     void ReadBatteryTemperatures(BatteryDiag_t *myBMS, byte data_in[], uint16_t highOffset, uint16_t length);
     void ReadCellCapacity(byte data_in[], uint16_t highOffset, uint16_t length);
@@ -166,6 +173,7 @@ public:
     boolean printECUrev(boolean debug_verbose, byte _type[]);
     int8_t getBattCoolingType(boolean debug_verbose);
     int8_t getBattHeaterType(boolean debug_verbose);
+    void printECU_DTCs(uint16_t _rqID, uint16_t _respID);
 };
 
 #endif // of #ifndef CANDIAG_H

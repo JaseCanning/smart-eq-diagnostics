@@ -23,7 +23,7 @@
 //--------------------------------------------------------------------------------
 
 #define VERBOSE 1                //!< Set default VERBOSE mode to output individual cell data
-#define BOXPLOT 1                //!< Visualize cell statistics as boxplot
+#define BOXPLOT 0                //!< Disabled ASCII boxplot to make room for DTC scanner (stats still printed)
 #define HELP 1                   //!< HELP menu active, disbale to save memory e.g. with DO_DEBUG_UPDATE on
 #define ECHO 1                   //!< local ECHO of CLI 
 
@@ -35,7 +35,7 @@
 
 
 //Global definitions
-const char* const PROGMEM version = "0.5.5";
+const char* const PROGMEM version = "0.5.5-dtc";
 
 #define FAILURE F("*FAIL*")
 #define MSG_OK F("OK")

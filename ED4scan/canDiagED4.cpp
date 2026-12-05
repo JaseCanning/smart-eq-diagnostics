@@ -336,6 +336,7 @@ boolean canDiag::Read_FC_Response(int16_t items) {
 //! \brief   Output read buffer
 //! \param   lines count (uint16_t)
 //--------------------------------------------------------------------------------
+#if VERBOSE_ENABLE
 void canDiag::PrintReadBuffer(uint16_t lines) {
   if (VERBOSE_ENABLE) {
     uint16_t pos;
@@ -358,6 +359,7 @@ void canDiag::PrintReadBuffer(uint16_t lines) {
     }
   }
 }
+#endif
 
 //--------------------------------------------------------------------------------
 //! \brief   Cleanup after switching filters
@@ -2251,5 +2253,159 @@ boolean canDiag::CalcPower(BatteryDiag_t *myBMS) {
   myBMS->Power = myBMS->HV * myBMS->Amps2 / 1000.0;
   return true;
 }
+
+//--------------------------------------------------------------------------------
+//! \brief   Print a byte as 2-digit uppercase hex
+//--------------------------------------------------------------------------------
+void canDiag::_printHex2(byte val) {
+  if (val < 0x10) Serial.print('0');
+  Serial.print(val, HEX);
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Print SAE J2012 DTC prefix + 4 hex digits (e.g. P0A80)
+//--------------------------------------------------------------------------------
+void canDiag::_printDTCprefix(byte b0, byte b1) {
+  static const char pfx[4] = {'P', 'C', 'B', 'U'};
+  Serial.print(pfx[(b0 >> 6) & 0x03]);
+  Serial.print((b0 >> 4) & 0x03);
+  Serial.print(b0 & 0x0F, HEX);
+  _printHex2(b1);
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Send a raw ISO-TP single-frame query and collect full response into data[]
+//! \return  >=0 payload length in data[], -1 timeout, -2 NRC (stored in *outNrc)
+//--------------------------------------------------------------------------------
+int16_t canDiag::_queryISOTP(const byte* frame8, byte* outNrc) {
+  *outNrc = 0;
+  this->ClearReadBuffer();
+  myCAN_Timeout->Reset(700);
+  myCAN0->sendMsgBuf(this->rqID, 0, 8, (byte*)frame8);
+
+  while (!myCAN_Timeout->Expired(false)) {
+    if (!digitalRead(MCP_INT)) {
+      myCAN0->readMsgBuf(&rxID, &len, rxBuf);
+      if (rxID != this->respID) continue;
+
+      byte pci = rxBuf[0] & 0xF0;
+      if (pci == 0x00) {
+        byte sfLen = rxBuf[0] & 0x0F;
+        if (sfLen > 7) sfLen = 7;
+        if (sfLen >= 3 && rxBuf[1] == 0x7F) {
+          if (rxBuf[3] == 0x78) {
+            myCAN_Timeout->Reset(700);
+            continue;
+          }
+          *outNrc = rxBuf[3];
+          return -2;
+        }
+        memcpy(data, rxBuf + 1, sfLen);
+        return sfLen;
+      }
+      if (pci == 0x10) {
+        uint16_t totalLen = ((uint16_t)(rxBuf[0] & 0x0F) << 8) | rxBuf[1];
+        memcpy(data, rxBuf + 2, 6);
+        myCAN0->sendMsgBuf(this->rqID, 0, 8, rqFlowControl);
+        uint16_t pos = 6;
+        byte fcCount = 0;
+        myCAN_Timeout->Reset(700);
+        while (pos < totalLen && !myCAN_Timeout->Expired(false)) {
+          if (!digitalRead(MCP_INT)) {
+            myCAN0->readMsgBuf(&rxID, &len, rxBuf);
+            if (rxID == this->respID && (rxBuf[0] & 0xF0) == 0x20) {
+              for (byte i = 0; i < 7 && pos < totalLen; i++, pos++) {
+                if (pos < DATALENGTH) data[pos] = rxBuf[i + 1];
+              }
+              if ((++fcCount % rqFlowControl[1]) == 0 && pos < totalLen) {
+                myCAN0->sendMsgBuf(this->rqID, 0, 8, rqFlowControl);
+              }
+              myCAN_Timeout->Reset(700);
+            }
+          }
+        }
+        this->ClearReadBuffer();
+        return (pos >= totalLen) ? (totalLen > DATALENGTH ? DATALENGTH : totalLen) : -1;
+      }
+    }
+  }
+  this->ClearReadBuffer();
+  return -1;
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Read and print DTCs from a single ECU via UDS 0x19 (or KWP 0x18 fallback)
+//--------------------------------------------------------------------------------
+void canDiag::printECU_DTCs(uint16_t _rqID, uint16_t _respID) {
+  byte nrc = 0;
+  byte rq[8] = {0x03, 0x19, 0x02, 0xFF, 0, 0, 0, 0};
+
+  this->setCAN_ID(_rqID, _respID);
+  Serial.print(_rqID, HEX);
+  Serial.print('/');
+  Serial.print(_respID, HEX);
+  Serial.print(F(": "));
+
+  int16_t rLen = this->_queryISOTP(rq, &nrc);
+
+  // Retry in extended session if ECU requires it (NRC 0x7F)
+  if (rLen == -2 && nrc == 0x7F) {
+    byte rqS[8] = {0x02, 0x10, 0x03, 0, 0, 0, 0, 0};
+    this->_queryISOTP(rqS, &nrc);
+    rLen = this->_queryISOTP(rq, &nrc);
+  }
+
+  // Fallback to KWP2000 ReadDTCByStatus (0x18) if UDS 0x19 unsupported
+  if (rLen == -2 && (nrc == 0x11 || nrc == 0x12 || nrc == 0x31)) {
+    rq[0] = 0x04; rq[1] = 0x18; rq[2] = 0x00; rq[3] = 0xFF;
+    rLen = this->_queryISOTP(rq, &nrc);
+  }
+
+  myCAN_Timeout->Reset(5000);
+
+  if (rLen < 0) {
+    if (rLen == -1) {
+      Serial.println(F("NO RESP"));
+    } else {
+      Serial.print(F("NRC "));
+      _printHex2(nrc);
+      Serial.println();
+    }
+    return;
+  }
+
+  byte step = 0, start = 0;
+  if (rLen >= 3 && data[0] == 0x59 && data[1] == 0x02) {
+    start = 3; step = 4;
+  } else if (rLen >= 2 && data[0] == 0x58) {
+    start = 2; step = (data[1] > 0) ? 3 : 1;
+  }
+
+  if (step == 1 || (step > 1 && rLen < (int16_t)(start + step))) {
+    Serial.println(F("NONE"));
+    return;
+  }
+  if (step > 1) {
+    for (byte i = start; i + step <= (byte)rLen; i += step) {
+      _printDTCprefix(data[i], data[i + 1]);
+      if (step == 4) {
+        Serial.print('-');
+        _printHex2(data[i + 2]);
+      }
+      Serial.print('[');
+      _printHex2(data[i + step - 1]);
+      Serial.print(F("] "));
+    }
+    Serial.println();
+    return;
+  }
+
+  for (byte i = 0; i < (byte)rLen; i++) {
+    _printHex2(data[i]);
+    Serial.print(' ');
+  }
+  Serial.println();
+}
+
 
 

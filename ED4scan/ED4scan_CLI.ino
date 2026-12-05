@@ -42,6 +42,7 @@ void setupMenu() {
   cmdAdd("log", set_logging);
   cmdAdd("info", show_info);
   cmdAdd("set", set_cmd);
+  cmdAdd("dtc", get_dtcs);
 }
 
 //--------------------------------------------------------------------------------
@@ -231,6 +232,7 @@ void help(uint8_t arg_cnt, char **args) {
       Serial.println(F("Main:"));
       Serial.println(F(" BMS, OBC, TCU"));
       Serial.println(F(" all"));
+      Serial.println(F(" dtc  fault codes"));
       Serial.println(F(" info show config"));
       Serial.println(F(" log  on|off [t]"));
       Serial.println(F(" set  edit config"));
@@ -410,6 +412,30 @@ void main_menu (uint8_t arg_cnt, char **args) {
   (void) arg_cnt, (void) args;  // Avoid unused param warning
   myDevice.menu = MAIN;
   init_cmd_prompt();
+}
+
+//--------------------------------------------------------------------------------
+//! \brief   Callback to scan ECUs for fault codes (DTCs)
+//! \brief   Usage: "dtc" (core ECUs) or "dtc <rqHex> <respHex>" (custom ECU)
+//--------------------------------------------------------------------------------
+void get_dtcs(uint8_t arg_cnt, char **args) {
+  if (arg_cnt >= 3) {
+    DiagCAN.printECU_DTCs((uint16_t)cmdStr2Num(args[1], 16), (uint16_t)cmdStr2Num(args[2], 16));
+    return;
+  }
+  static const uint16_t ecuIds[6][2] PROGMEM = {
+    {rqID_BMS,     respID_BMS},
+    {rqID_EVC,     respID_EVC},
+    {rqID_OBL,     respID_OBL},
+    {rqID_CHGCTRL, respID_CHGCTRL},
+    {rqID_DASH,    respID_DASH},
+    {rqID_TCU,     respID_TCU}
+  };
+  PrintSPACER(F("DTC Scan"));
+  for (byte i = 0; i < 6; i++) {
+    DiagCAN.printECU_DTCs(pgm_read_word(&ecuIds[i][0]), pgm_read_word(&ecuIds[i][1]));
+  }
+  PrintSPACER();
 }
 
 //--------------------------------------------------------------------------------

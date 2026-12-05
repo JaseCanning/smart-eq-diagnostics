@@ -1,11 +1,13 @@
-# Smart EQ / ED4 Battery Diagnostics (`ED4scan` v0.5.5)
+# Smart EQ / ED4 Battery & Fault Diagnostics (`ED4scan` v0.5.5-dtc + Web Dashboard)
 
-Local backup of the firmware, required Arduino libraries, and quick-reference instructions for connecting to and reading diagnostics from a 2017+ smart electric drive / EQ (ED4).
+Local firmware, required Arduino libraries, DTC fault-code scanner, and a browser-based Web Serial dashboard for reading everything from a 2017+ smart electric drive / EQ (ED4 / 453).
 
 ## What's in This Folder
 
-- [`ED4scan/`](ED4scan/) — `ED4scan` v0.5.5 Arduino sketch (matches the firmware installed on the device)
+- [`ED4scan/`](ED4scan/) — `ED4scan` v0.5.5-dtc Arduino sketch (all original features + read-only UDS/KWP `dtc` fault-code scanner; fits Arduino Uno at 32,112 / 32,256 bytes Flash)
 - [`libraries/`](libraries/) — All 4 required Arduino libraries (`AvgNew`, `CmdArduino`, `MCP_CAN_lib_15`, `Timeout`)
+- [`web-app/`](web-app/) — Browser-based diagnostic dashboard (Web Serial API at 115200 baud, 96-cell interactive chart, 3-module thermal heatmap, OBC/TCU panels, and decoded Fault Code scanner)
+- [`start-dashboard.bat`](start-dashboard.bat) — One-click launcher that starts the local dashboard at `http://localhost:3453` and opens your browser
 
 ## Hardware & Firmware Details
 
@@ -31,15 +33,26 @@ Local backup of the firmware, required Arduino libraries, and quick-reference in
 
 > **Note:** Do **not** click the Upload arrow (`→`) while a blank sketch is open, or it will overwrite `ED4scan` on the Arduino.
 
+## Using the Web Dashboard UI
+
+1. Close the Arduino IDE Serial Monitor (only one app can hold `COM9` at a time).
+2. Double-click [`start-dashboard.bat`](start-dashboard.bat) (or run `node web-app/server.js --open`).
+3. In **Google Chrome** or **Microsoft Edge**, open `http://localhost:3453`.
+4. Click **Connect USB (115200)** and select **`USB-SERIAL CH340 (COM9)`**.
+   - You can also click **Demo Data** or **Paste Log** to explore the dashboard offline.
+
 ## Common Serial Monitor Commands
 
 | Command | Description |
 | :--- | :--- |
-| `all` | Print full diagnostic summary (capacity/SoH, cell voltages, temps, etc.) |
+| `all` | Print full diagnostic summary (capacity/SoH, 96 cell voltages, temps, OBC, TCU) |
+| `dtc` | Scan all 6 core EV ECUs (BMS, EVC, OBC, OBC-CTRL, DASH, TCU) for fault codes (read-only) |
+| `dtc <rq> <resp>` | Scan any custom ECU by hex CAN IDs, e.g. `dtc 740 760` (ABS/ESP) or `dtc 744 764` (HVAC) |
+| `#` | Quick EV status splash screen |
 | `?` | Show help / available commands |
-| `v` | Cell voltages |
-| `t` | Battery temperatures |
-| `bms` | Enter BMS submenu |
+| `v` | Cell voltages (inside `bms` submenu) |
+| `t` | Battery temperatures (inside `bms` submenu) |
+| `bms` | Enter BMS submenu (`bms all`, `bms soh`, `bms t`, `bms v`) |
 | `tcu` | Enter TCU submenu |
 | `obc` | Enter onboard charger submenu |
 | `info` | Show tool / system info |
